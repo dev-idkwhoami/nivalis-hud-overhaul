@@ -19,7 +19,7 @@ internal static class ExpandedSearch
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void ListFilter(IntPtr self, IntPtr items, IntPtr venue, IntPtr price, IntPtr method);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate byte RecipePredicate(IntPtr item, IntPtr search, IntPtr venue, IntPtr method);
+    private delegate byte RecipePredicate(IntPtr item, IntPtr search, IntPtr venue, byte matchIngredients, IntPtr method);
     private static readonly List<INativeDetour> Hooks = new();
     [ThreadStatic] internal static SearchCatalog? Catalog;
     private static bool _reportedError;
@@ -46,10 +46,9 @@ internal static class ExpandedSearch
                 original = hook.GenerateTrampoline<ListFilter>();
                 if (Plugin.IsVerbose) Plugin.Verbose($"Prepared item search hook for {entryType.Name}.");
             }
-            // The game now uses a named static matcher, rather than a captured
-            // lambda. Preserve its query, venue and generic context unchanged.
+            // Preserve the game's ingredient-match flag and generic context.
             var recipeStore = typeof(InventoryItemFilteringUi).GetNestedTypes(BindingFlags.NonPublic)
-                .Single(t => t.Name.StartsWith("MethodInfoStoreGeneric_SearchIsMatchingRecipeTag_Private_Static_Boolean_T_String_Venue_"));
+                .Single(t => t.Name.StartsWith("MethodInfoStoreGeneric_SearchIsMatchingRecipeTag_Private_Static_Boolean_T_String_Venue_Boolean_"));
             foreach (var entryType in new[] { typeof(IRecipe), typeof(MealMenuItem) })
             {
                 var recipeInfo = (IntPtr)recipeStore.MakeGenericType(entryType)
@@ -57,7 +56,8 @@ internal static class ExpandedSearch
                 var pointer = MethodPointer(recipeInfo);
                 if (!installed.Add(pointer)) continue;
                 RecipePredicate original = null!;
-                RecipePredicate replacement = (item, search, venue, method) => FilterRecipe(original, item, search, venue, method);
+                RecipePredicate replacement = (item, search, venue, matchIngredients, method) =>
+                    FilterRecipe(original, item, search, venue, matchIngredients, method);
                 var hook = INativeDetour.Create(pointer, replacement);
                 Hooks.Add(hook);
                 original = hook.GenerateTrampoline<RecipePredicate>();
@@ -152,9 +152,9 @@ internal static class ExpandedSearch
         }
     }
 
-    private static byte FilterRecipe(RecipePredicate native, IntPtr item, IntPtr search, IntPtr venue, IntPtr method)
+    private static byte FilterRecipe(RecipePredicate native, IntPtr item, IntPtr search, IntPtr venue, byte matchIngredients, IntPtr method)
     {
-        var original = native(item, search, venue, method);
+        var original = native(item, search, venue, matchIngredients, method);
         if (original != 0 || !ModOptions.Search.Value) return original;
         try
         {

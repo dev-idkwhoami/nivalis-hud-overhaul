@@ -14,7 +14,7 @@ namespace NivalisMods.HudOverhaul;
 [BepInDependency(SettingsRegistry.PluginId, ">=1.0.4")]
 public sealed partial class Plugin : BasePlugin
 {
-    public const string Version = "1.1.10";
+    public const string Version = "1.1.11";
     public const string Id = "local.nivalis.hudoverhaul";
     internal static ManualLogSource Logger = null!;
 
